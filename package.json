@@ -1,0 +1,50 @@
+{
+  "name": "lantern-breath-flight",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lantern: a hands-free, breath-piloted night flight built on the Presage SmartSpectra SDK.",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --outfile=dist/app.bundle.js --platform=browser --format=iife --log-level=warning",
+    "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:mac": "npm run build && electron-builder --mac --arm64",
+    "dist:linux": "npm run build && electron-builder --linux --x64"
+  },
+  "dependencies": {
+    "@smartspectra/node-sdk": "^3.5.0"
+  },
+  "devDependencies": {
+    "electron": "43.8.1",
+    "electron-builder": "^26.6.0",
+    "esbuild": "^0.25.0"
+  },
+  "build": {
+    "appId": "com.devsquarelabs.lantern",
+    "productName": "Lantern",
+    "files": [
+      "main.js",
+      "index.html",
+      "styles.css",
+      "dist/**",
+      "node_modules/**",
+      "!node_modules/@smartspectra/node-sdk-*/**",
+      "!node_modules/@smartspectra/node-sdk/samples/**",
+      "!node_modules/@smartspectra/node-sdk/test/**"
+    ],
+    "mac": {
+      "extendInfo": { "NSCameraUsageDescription": "Lantern uses the camera to read your breathing and pulse, on this computer, while you play." },
+      "extraResources": [{ "from": "node_modules/@smartspectra/node-sdk-darwin-${arch}/", "to": "smartspectra" }]
+    },
+    "win": {
+      "target": "nsis",
+      "extraResources": [{ "from": "node_modules/@smartspectra/node-sdk-win32-${arch}/", "to": "smartspectra" }]
+    },
+    "linux": {
+      "target": "AppImage",
+      "extraResources": [{ "from": "node_modules/@smartspectra/node-sdk-linux-${arch}/", "to": "smartspectra" }]
+    },
+    "asar": true
+  }
+}

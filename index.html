@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self'" />
+  <title>Lantern — a breath-piloted night flight</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="sky"></canvas>
+
+  <!-- persistent chrome -->
+  <div id="badge-demo" class="badge demo" hidden>DEMO MODE · simulated signals · hold Space to breathe in</div>
+  <div id="quality" class="chip" hidden><span class="dot"></span><span id="quality-text">Starting…</span></div>
+  <div id="corner-tools" hidden>
+    <button id="btn-mute" class="icon" title="Mute (M)">♪</button>
+    <button id="btn-cam" class="icon" title="Camera preview (C)">◉</button>
+    <button id="btn-quit" class="icon" title="End session (Esc)">✕</button>
+  </div>
+  <video id="mini-cam" class="mini-cam mirrored" autoplay muted playsinline hidden></video>
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- 1. welcome + consent -->
+  <section id="screen-welcome" class="screen card-screen">
+    <div class="card wide">
+      <h1>Lantern</h1>
+      <p class="lede">Guide a paper lantern through the night sky using only your breath.
+        Breathe in to rise, breathe out to drift down. Follow the path, collect the stars,
+        and slow your breathing as you go.</p>
+
+      <div class="consent">
+        <h2>Before we start: your camera and your data</h2>
+        <ul>
+          <li><b>What the camera is used for:</b> the Presage SmartSpectra SDK reads your breathing
+            motion, pulse rate and eye blinks from the video, live, on this computer.</li>
+          <li><b>Nothing is recorded:</b> Lantern never saves video, images or your measurements.
+            Session results exist only in memory and disappear when you close the app or play again.</li>
+          <li><b>Nothing is shared by Lantern:</b> no accounts, no analytics, no AI services, no uploads.</li>
+          <li><b>SDK telemetry:</b> Presage's SDK can send diagnostic session summaries (no video and no vitals values).
+            It's <b>off</b> unless you tick the box below.</li>
+          <li><b>Not a medical device:</b> numbers are for relaxation and play only, not diagnosis or treatment.</li>
+          <li>You can stop at any time with <kbd>Esc</kbd>; the camera turns off immediately.</li>
+        </ul>
+        <label class="check"><input type="checkbox" id="chk-consent" /> I understand, and I agree to turn on my camera for this session.</label>
+        <label class="check subtle"><input type="checkbox" id="chk-telemetry" /> Allow Presage SDK diagnostic telemetry (optional)</label>
+      </div>
+
+      <div class="key-row">
+        <label for="api-key">Presage API key</label>
+        <input id="api-key" type="password" placeholder="Paste your key from physiology.presagetech.com" autocomplete="off" spellcheck="false" />
+        <label class="check subtle"><input type="checkbox" id="chk-remember" /> Remember key on this computer</label>
+      </div>
+
+      <div class="actions">
+        <button id="btn-live" class="primary">Start with camera</button>
+        <button id="btn-demo" class="ghost">Try demo mode (no camera)</button>
+      </div>
+      <p id="live-unavailable" class="fineprint" hidden>Live mode needs the desktop app (run <code>npm start</code>). This page is running without the SDK bridge, so only demo mode is available.</p>
+    </div>
+  </section>
+
+  <!-- 2. framing check -->
+  <section id="screen-setup" class="screen card-screen" hidden>
+    <div class="card">
+      <h2>Find your spot</h2>
+      <p>Sit back so your <b>face, shoulders and chest</b> are in view, with light in front of you.</p>
+      <div class="preview-wrap">
+        <video id="preview" class="mirrored" autoplay muted playsinline></video>
+        <svg class="frame-guide" viewBox="0 0 160 120" preserveAspectRatio="none" aria-hidden="true">
+          <ellipse cx="80" cy="42" rx="17" ry="22" />
+          <path d="M40 120 C 44 86, 60 74, 80 74 C 100 74, 116 86, 120 120" />
+        </svg>
+        <div id="setup-hint" class="preview-hint">Starting camera…</div>
+        <div id="fps" class="fps"></div>
+      </div>
+      <div class="cam-row">
+        <label for="cam-select">Camera</label>
+        <select id="cam-select"></select>
+        <label class="check subtle"><input type="checkbox" id="chk-boost" /> Boost camera speed (darker picture)</label>
+      </div>
+      <div class="ready-row">
+        <div class="ready-bar"><div id="ready-fill"></div></div>
+        <span id="ready-text">Hold still for a moment…</span>
+      </div>
+      <div class="actions">
+        <button id="btn-setup-continue" class="primary" disabled>Continue</button>
+        <button id="btn-retry" class="ghost" hidden>Try again</button>
+        <button class="ghost back">Back</button>
+      </div>
+      <p class="fineprint gesture-tip">Hands-free: when the bar is full, <b>close your eyes for one second</b> to continue (or press <kbd>Enter</kbd>).</p>
+    </div>
+  </section>
+
+  <!-- 3. calibration -->
+  <section id="screen-calib" class="screen card-screen" hidden>
+    <div class="card center">
+      <h2 id="calib-title">Let's learn your breath</h2>
+      <p id="calib-sub">Follow the circle: two slow breaths in and out.</p>
+      <div class="breath-circle"><div id="breath-ring"></div><div id="breath-you"></div><span id="calib-word">Ready</span></div>
+      <p class="fineprint">The outer ring is the guide. The glow is you.</p>
+      <div id="calib-result" hidden>
+        <p id="calib-msg"></p>
+        <div class="options">
+          <div class="opt-group">
+            <span>Target pace</span>
+            <button class="opt" data-pace="8">Gentle · 8/min</button>
+            <button class="opt selected" data-pace="6">Calm · 6/min</button>
+            <button class="opt" data-pace="5">Deep · 5/min</button>
+          </div>
+          <div class="opt-group">
+            <span>Length</span>
+            <button class="opt" data-len="60">1 min</button>
+            <button class="opt selected" data-len="120">2 min</button>
+            <button class="opt" data-len="180">3 min</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="btn-play" class="primary">Fly</button>
+          <button id="btn-recal" class="ghost">Calibrate again</button>
+        </div>
+        <p class="fineprint gesture-tip">Hands-free: close your eyes for one second to fly (or press <kbd>Enter</kbd>).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. results -->
+  <section id="screen-results" class="screen card-screen" hidden>
+    <div class="card wide">
+      <h2>Safe landing</h2>
+      <div class="stats">
+        <div><span id="r-score" class="big">0</span><span>score</span></div>
+        <div><span id="r-stars" class="big">0</span><span>stars</span></div>
+        <div><span id="r-sync" class="big">0%</span><span>breath in sync</span></div>
+        <div><span id="r-pace" class="big">–</span><span>breaths/min at the end</span></div>
+      </div>
+      <canvas id="r-chart" height="160"></canvas>
+      <p class="legend"><span class="sw guide"></span>guide path <span class="sw you"></span>your breath <span class="sw pulse"></span>pulse (relative)</p>
+      <p id="r-pulse" class="pulse-line"></p>
+      <p class="fineprint">For relaxation and play only, not a medical measurement. Nothing from this session is saved.</p>
+      <div class="actions">
+        <button id="btn-again" class="primary">Fly again</button>
+        <button id="btn-new" class="ghost">Change settings</button>
+        <button id="btn-home" class="ghost">Finish</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="dist/app.bundle.js"></script>
+</body>
+</html>
